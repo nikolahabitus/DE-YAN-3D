@@ -43,7 +43,7 @@
 <body>
 
 <div id="crosshair"></div>
-<div id="version" style="position:fixed;right:12px;top:10px;z-index:10;font:11px system-ui,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:6px;pointer-events:none">v29 · murmuration walls</div>
+<div id="version" style="position:fixed;right:12px;top:10px;z-index:10;font:11px system-ui,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:6px;pointer-events:none">v30 · glass throw</div>
 <div id="hud">
   <b>W A S D</b> hod &nbsp;·&nbsp; <b>Shift</b> + smjer trčanje &nbsp;·&nbsp; <b>Space</b> drop kick<br />
   <b>Klik</b> zaključa miš – <b>miš</b> okreće kameru, <b>Esc</b> oslobađa &nbsp;·&nbsp; <b>Točkić</b> zoom &nbsp;·&nbsp; <b>F</b> promjena karaktera<br />
@@ -3489,6 +3489,153 @@ AFRAME.registerComponent('multiplayer', {
 });
 
 /* =====================================================================
+   15) THROWABLE-GLASS – the glass modelled into the character's right hand
+   is split off the body mesh at load time (a cylinder in mesh space). During
+   the throw move it leaves the hand at the moment the hand moves fastest,
+   flies with gravity and spin, breaks on the floor, and a fresh glass
+   fades into the hand once the move is over.
+   ===================================================================== */
+AFRAME.registerComponent('throwable-glass', {
+  schema: {
+    cy: { type: 'number' }, cz: { type: 'number' }, r: { type: 'number' },     // glass cylinder (axis along mesh x), mesh units
+    x0: { type: 'number' }, x1: { type: 'number' },
+    hand: { default: 'RightHand' },
+    release: { type: 'number', default: 0.53 }
+  },
+  init() {
+    this.flying = []; this.shards = [];
+    this.v = new THREE.Vector3(); this.prev = new THREE.Vector3(); this.cur = new THREE.Vector3(); this.vel = new THREE.Vector3();
+    this.el.addEventListener('model-loaded', e => this.setup(e.detail.model));
+  },
+
+  setup(model) {
+    let sm = null; model.traverse(o => { if (o.isSkinnedMesh && !sm) sm = o; });
+    if (!sm) return;
+    const d = this.data, g = sm.geometry, P = g.attributes.position, idx = g.index.array, n = P.count;
+    const inGlass = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+      if (x > d.x0 && x < d.x1 && Math.hypot(y - d.cy, z - d.cz) < d.r) inGlass[i] = 1;
+    }
+    const body = [], glass = [];
+    for (let t = 0; t < idx.length; t += 3) {
+      const a = idx[t], b = idx[t + 1], c = idx[t + 2];
+      (inGlass[a] && inGlass[b] && inGlass[c] ? glass : body).push(a, b, c);
+    }
+    if (!glass.length) return console.warn('[throwable-glass] no glass found');
+    g.setIndex(body);
+    const gg = new THREE.BufferGeometry();
+    for (const k in g.attributes) gg.setAttribute(k, g.attributes[k]);
+    gg.setIndex(glass); gg.boundingSphere = g.boundingSphere; gg.boundingBox = g.boundingBox;
+    const mat = sm.material.clone(); mat.transparent = true;
+    const gm = new THREE.SkinnedMesh(gg, mat);
+    gm.position.copy(sm.position); gm.quaternion.copy(sm.quaternion); gm.scale.copy(sm.scale);
+    gm.bind(sm.skeleton, sm.bindMatrix); gm.castShadow = true; gm.frustumCulled = false;
+    sm.parent.add(gm);
+    this.sm = sm; this.glass = gm; this.glassIdx = glass;
+    const re = new RegExp(d.hand + '(_\\d+)?$');
+    this.hand = sm.skeleton.bones.find(b => re.test(b.name));
+    // a material re-applied later (model-texture) must reach the glass too
+    this.syncMat = () => { if (sm.material !== this.baseMat) { this.baseMat = sm.material; const m = sm.material.clone(); m.transparent = true; m.opacity = gm.material.opacity; gm.material = m; } };
+  },
+
+  /** Freeze the glass as it looks right now (skinned, in world space) into a free-flying mesh. */
+  detach() {
+    const gm = this.glass, src = gm.geometry, idx = this.glassIdx, map = new Map(), pos = [], uv = [], ind = [];
+    gm.updateMatrixWorld(true);
+    const v = new THREE.Vector3(), c = new THREE.Vector3(), uvA = src.attributes.uv;
+    for (const i of idx) {
+      if (!map.has(i)) { gm.getVertexPosition(i, v); v.applyMatrix4(gm.matrixWorld); map.set(i, pos.length / 3); pos.push(v.x, v.y, v.z); if (uvA) uv.push(uvA.getX(i), uvA.getY(i)); }
+      ind.push(map.get(i));
+    }
+    for (let k = 0; k < pos.length; k += 3) c.x += pos[k], c.y += pos[k + 1], c.z += pos[k + 2];
+    c.divideScalar(pos.length / 3);
+    for (let k = 0; k < pos.length; k += 3) { pos[k] -= c.x; pos[k + 1] -= c.y; pos[k + 2] -= c.z; }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    if (uv.length) geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(ind); geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, gm.material.clone()); m.material.opacity = 1;
+    m.position.copy(c); m.castShadow = true;
+    this.el.sceneEl.object3D.add(m);
+    const spin = new THREE.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 14);
+    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(this.el.object3D.getWorldQuaternion(new THREE.Quaternion())); fwd.y = 0; fwd.normalize();
+    const hv = this.vel.clone(); if (hv.length() > 8) hv.setLength(8);
+    const vel = fwd.multiplyScalar(5.5).add(hv.multiplyScalar(0.35)); vel.y = 2.6;    // forward, in the direction she faces
+    this.flying.push({ m, vel, spin, life: 0 });
+    gm.visible = false; this.gone = true;
+  },
+
+  shatter(f) {
+    const p = f.m.position, mat = new THREE.MeshStandardMaterial({ color: '#f2c39a', roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.9 });
+    const drop = new THREE.MeshStandardMaterial({ color: '#d2581f', roughness: 0.3, transparent: true, opacity: 0.9 });
+    for (let i = 0; i < 16; i++) {
+      const s = new THREE.Mesh(new THREE.TetrahedronGeometry(0.012 + Math.random() * 0.018), i % 3 ? mat : drop);
+      s.position.copy(p);
+      const a = Math.random() * Math.PI * 2, sp = 0.8 + Math.random() * 1.8;
+      this.el.sceneEl.object3D.add(s);
+      this.shards.push({ m: s, vel: new THREE.Vector3(Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp), life: 0, floor: f.floor });
+    }
+    const splash = new THREE.Mesh(new THREE.CircleGeometry(0.22, 24), new THREE.MeshBasicMaterial({ color: '#b5461a', transparent: true, opacity: 0.7, depthWrite: false }));
+    splash.rotation.x = -Math.PI / 2; splash.position.set(p.x, f.floor + 0.004, p.z); splash.scale.setScalar(0.2);
+    this.el.sceneEl.object3D.add(splash); this.shards.push({ m: splash, splash: true, life: 0 });
+    this.el.sceneEl.object3D.remove(f.m); f.m.geometry.dispose();
+  },
+
+  floorAt(x, z, y) {
+    const mgr = this.el.sceneEl.components['env-manager'], w = mgr && mgr.world();
+    return w ? w.groundHeight(x, z, y) : 0;
+  },
+
+  tick(t, dtMs) {
+    if (!this.glass) return;
+    const dt = Math.min(dtMs, 50) / 1000, an = this.el.components['character-animator'];
+    this.syncMat();
+    // hand velocity (world)
+    this.hand.getWorldPosition(this.cur);
+    const throwing = an && an.state === 'kick' && this.el.object3D.visible && this.el.parentEl.object3D.visible;
+    if (throwing && !this.gone) {
+      const mixer = this.el.components['animation-mixer'] && this.el.components['animation-mixer'].mixer;
+      const act = mixer && mixer.existingAction(an.clips.kick, an.model);
+      const frac = act ? act.time / an.clips.kick.duration : 0, at = act ? act.time : 0;
+      // hand speed measured against ANIMATION time (independent of frame rate)
+      const da = at - (this.prevAt ?? at); let speed = 0;
+      if (da > 1e-4) { this.vel.subVectors(this.cur, this.prev).divideScalar(da); speed = this.vel.length(); }
+      this.prevAt = at;
+      // release at the top of the overhand swing (measured on the clip: hand highest + fastest at ~53 %)
+      if (frac >= this.data.release) this.detach();
+    }
+    this.prev.copy(this.cur);
+    if (!throwing) {
+      this.peak = 0; this.prevAt = undefined;
+      if (this.gone) {                                     // new glass appears once the move is over
+        this.refill = (this.refill || 0) + dt;
+        if (this.refill > 0.35) { this.gone = false; this.refill = 0; this.glass.visible = true; this.glass.material.opacity = 0; this.fadeIn = 1; }
+      }
+    }
+    if (this.fadeIn) { const o = this.glass.material.opacity = Math.min(1, this.glass.material.opacity + dt * 2.5); if (o >= 1) { this.fadeIn = 0; } }
+    // flying glasses
+    for (let i = this.flying.length - 1; i >= 0; i--) {
+      const f = this.flying[i]; f.life += dt;
+      f.vel.y -= 9.81 * dt; f.m.position.addScaledVector(f.vel, dt);
+      f.m.rotation.x += f.spin.x * dt; f.m.rotation.y += f.spin.y * dt; f.m.rotation.z += f.spin.z * dt;
+      const fl = this.floorAt(f.m.position.x, f.m.position.z, f.m.position.y + 0.5);
+      if (f.m.position.y < fl + 0.04 || f.life > 4) { f.floor = fl; this.shatter(f); this.flying.splice(i, 1); }
+    }
+    for (let i = this.shards.length - 1; i >= 0; i--) {
+      const s = this.shards[i]; s.life += dt;
+      if (s.splash) { s.m.scale.setScalar(Math.min(1, 0.2 + s.life * 3)); s.m.material.opacity = Math.max(0, 0.7 - Math.max(0, s.life - 1.5) * 0.5); }
+      else {
+        s.vel.y -= 9.81 * dt; s.m.position.addScaledVector(s.vel, dt); s.m.rotation.x += 8 * dt; s.m.rotation.z += 6 * dt;
+        if (s.m.position.y < s.floor + 0.01) { s.m.position.y = s.floor + 0.01; s.vel.multiplyScalar(0.35); s.vel.y = Math.abs(s.vel.y) * 0.3; }
+        if (s.life > 1.6) s.m.material.opacity = Math.max(0, 0.9 - (s.life - 1.6) * 1.5);
+      }
+      if (s.life > 3) { this.el.sceneEl.object3D.remove(s.m); this.shards.splice(i, 1); }
+    }
+  }
+});
+
+/* =====================================================================
    HAND-SWORD – ogroman mač u desnoj ruci (proceduralan, zakačen za kost šake)
    ===================================================================== */
 AFRAME.registerComponent('hand-sword', {
@@ -3671,6 +3818,7 @@ document.addEventListener('model-error', e => {
               rotation="0 180 0"
               scale="1.8 1.8 1.8"
               shadow="cast: true; receive: false"
+              throwable-glass="cy: 12989; cz: 2674; r: 590; x0: -200; x1: 1600"
               character-animator="idle: idle; walk: walk; run: happy run; kick: drop kick; crossFade: 0.25;
                                   split: idle:0-100, walk:101-135, run:136-154, kick:155-240">
     </a-entity>
