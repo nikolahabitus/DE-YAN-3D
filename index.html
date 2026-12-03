@@ -35,7 +35,7 @@
 <body>
 
 <div id="crosshair"></div>
-<div id="version" style="position:fixed;right:12px;top:10px;z-index:10;font:11px system-ui,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:6px;pointer-events:none">v24 · Jovana fix</div>
+<div id="version" style="position:fixed;right:12px;top:10px;z-index:10;font:11px system-ui,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:6px;pointer-events:none">v25 · Jovana dress fix</div>
 <div id="hud">
   <b>W A S D</b> hod &nbsp;·&nbsp; <b>Shift</b> + smjer trčanje &nbsp;·&nbsp; <b>Space</b> drop kick<br />
   <b>Klik</b> zaključa miš – <b>miš</b> okreće kameru, <b>Esc</b> oslobađa &nbsp;·&nbsp; <b>Točkić</b> zoom &nbsp;·&nbsp; <b>F</b> promjena karaktera<br />
@@ -3124,7 +3124,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (el.hasAttribute('model-texture')) return;                 // tekstura se dodaje posebnim fajlom
     let tex = false; el.getObject3D('mesh').traverse(o => { if (o.isMesh && o.material && o.material.map) tex = true; });
     if (tex) return;
-    const a = document.querySelector(el.getAttribute('gltf-model')), src = a ? a.getAttribute('src') : el.getAttribute('gltf-model');
+    let a = null; try { a = document.querySelector(el.getAttribute('gltf-model')); } catch (err) {}
+    const src = a ? a.getAttribute('src') : el.getAttribute('gltf-model');
     document.dispatchEvent(new CustomEvent('model-error', { detail: { src: `${src} (učitan je fajl BEZ tekstura – zamijeni ga fajlom koji sam poslao)` } }));
   }, 1500)));
 });
@@ -3151,13 +3152,13 @@ document.addEventListener('model-error', e => {
   loading-screen="dotsColor: #444; backgroundColor: #D3D3D3">
 
   <a-assets timeout="30000">
-    <a-asset-item id="characterModel"  src="moj_karakter.glb"></a-asset-item>
-    <a-asset-item id="characterModel2" src="moj_karakter_2.glb"></a-asset-item>
-    <a-asset-item id="characterModel3" src="moj_karakter_3.glb"></a-asset-item>
-    <a-asset-item id="characterModel4" src="dobri.glb"></a-asset-item>
-    <a-asset-item id="characterModel5" src="igor_textured.glb"></a-asset-item>
-    <a-asset-item id="characterModel6" src="jovana.glb"></a-asset-item>
-    <a-asset-item id="pavilionModel"   src="pavilion.glb"></a-asset-item>
+    <a-asset-item id="characterModel"  src="moj_karakter.glb?v=25"></a-asset-item>
+    <a-asset-item id="characterModel2" src="moj_karakter_2.glb?v=25"></a-asset-item>
+    <a-asset-item id="characterModel3" src="moj_karakter_3.glb?v=25"></a-asset-item>
+    <a-asset-item id="characterModel4" src="dobri.glb?v=25"></a-asset-item>
+    <a-asset-item id="characterModel5" src="igor_textured.glb?v=25"></a-asset-item>
+    <a-asset-item id="characterModel6" src="jovana.glb?v=25"></a-asset-item>
+    <a-asset-item id="pavilionModel"   src="pavilion.glb?v=25"></a-asset-item>
   </a-assets>
 
   <!-- Nebo -->
@@ -3187,7 +3188,7 @@ document.addEventListener('model-error', e => {
   <a-entity id="valley" starry-valley></a-entity>
 
   <!-- Lobi (okruženje 0 – prikazuje se pri otvaranju sajta): okrugla soba Ø 6.4 m, visina 8 m, logo se okreće iznad stola -->
-  <a-entity id="lobby" lobby="logo: deyan_logo.glb"></a-entity>
+  <a-entity id="lobby" lobby="logo: deyan_logo.glb?v=25"></a-entity>
 
   <!-- Okruženje 4: beskonačna megastruktura (Escher) sa pokretnim visećim tornjevima -->
   <a-entity id="mega" megastructure></a-entity>
