@@ -35,7 +35,7 @@
 <body>
 
 <div id="crosshair"></div>
-<div id="version" style="position:fixed;right:12px;top:10px;z-index:10;font:11px system-ui,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:6px;pointer-events:none">v22 · GitHub-ready</div>
+<div id="version" style="position:fixed;right:12px;top:10px;z-index:10;font:11px system-ui,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:6px;pointer-events:none">v23 · Jovana</div>
 <div id="hud">
   <b>W A S D</b> hod &nbsp;·&nbsp; <b>Shift</b> + smjer trčanje &nbsp;·&nbsp; <b>Space</b> drop kick<br />
   <b>Klik</b> zaključa miš – <b>miš</b> okreće kameru, <b>Esc</b> oslobađa &nbsp;·&nbsp; <b>Točkić</b> zoom &nbsp;·&nbsp; <b>F</b> promjena karaktera<br />
@@ -2176,7 +2176,7 @@ AFRAME.registerComponent('starry-valley', {
 
   spawnPoints() {
     const z = VALLEY.zTop - 6, x = vRoadX(z);
-    return [[x, z], [x + 1.4, z + 0.8], [x - 1.4, z + 0.8], [x, z + 1.8], [x - 1.4, z + 2.4]];
+    return [[x, z], [x + 1.4, z + 0.8], [x - 1.4, z + 0.8], [x, z + 1.8], [x - 1.4, z + 2.4], [x + 1.4, z + 2.4]];
   }
 });
 
@@ -2629,7 +2629,7 @@ AFRAME.registerComponent('megastructure', {
 
   cameraHit() { return null; },
 
-  spawnPoints() { return [[0, 0], [1.4, 0.8], [-1.4, 0.8], [0, 1.7], [1.4, 2.2]]; }
+  spawnPoints() { return [[0, 0], [1.4, 0.8], [-1.4, 0.8], [0, 1.7], [1.4, 2.2], [-1.4, 2.2]]; }
 });
 
 /* =====================================================================
@@ -2957,7 +2957,7 @@ AFRAME.registerComponent('lobby', {
     return f < 1 ? Math.max(0, f) : null;
   },
 
-  spawnPoints() { return [[0, 2.6], [1.4, 2.2], [-1.4, 2.2], [0.6, -2.4], [-1.6, -1.9]]; }
+  spawnPoints() { return [[0, 2.6], [1.4, 2.2], [-1.4, 2.2], [0.6, -2.4], [-1.6, -1.9], [1.9, -1.6]]; }
 });
 
 /* =====================================================================
@@ -2985,7 +2985,7 @@ const ENVIRONMENTS = [
     spawn: () => document.querySelector('#lobby').components.lobby.spawnPoints() }
 ];
 const START_ENV = 4;   // lobby is what you see when the website opens
-const DEFAULT_SPAWN = [[0, 8], [1.3, 8.5], [-1.3, 8.5], [0, 9.6], [-1.4, 10.1]];
+const DEFAULT_SPAWN = [[0, 8], [1.3, 8.5], [-1.3, 8.5], [0, 9.6], [-1.4, 10.1], [1.4, 10.1]];
 
 AFRAME.registerComponent('env-manager', {
   init() {
@@ -3156,6 +3156,7 @@ document.addEventListener('model-error', e => {
     <a-asset-item id="characterModel3" src="moj_karakter_3.glb"></a-asset-item>
     <a-asset-item id="characterModel4" src="dobri.glb"></a-asset-item>
     <a-asset-item id="characterModel5" src="igor_textured.glb"></a-asset-item>
+    <a-asset-item id="characterModel6" src="jovana.glb"></a-asset-item>
     <a-asset-item id="pavilionModel"   src="pavilion.glb"></a-asset-item>
   </a-assets>
 
@@ -3253,6 +3254,17 @@ document.addEventListener('model-error', e => {
               shadow="cast: true; receive: false"
               character-animator="idle: idle; walk: walk; run: run; kick: kick; crossFade: 0.25;
                                   split: idle:0-300, walk:301-338, run:339-372, kick:373-410">
+    </a-entity>
+  </a-entity>
+
+  <!-- Karakter 6: Jovana – jovana.glb (teksture ugrađene; noge ponovo riggovane, 4 imenovana klipa: idle/walk/run/kick) -->
+  <a-entity id="player6" class="player" position="1.4 0 10.1">
+    <a-entity class="character"
+              gltf-model="#characterModel6"
+              rotation="0 0 0" data-facing="180"
+              scale="1.8 1.8 1.8"
+              shadow="cast: true; receive: false"
+              character-animator="idle: idle; walk: walk; run: run; kick: kick; crossFade: 0.25">
     </a-entity>
   </a-entity>
 
