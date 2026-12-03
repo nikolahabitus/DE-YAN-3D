@@ -35,7 +35,7 @@
 <body>
 
 <div id="crosshair"></div>
-<div id="version" style="position:fixed;right:12px;top:10px;z-index:10;font:11px system-ui,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:6px;pointer-events:none">v26 · portals</div>
+<div id="version" style="position:fixed;right:12px;top:10px;z-index:10;font:11px system-ui,sans-serif;color:rgba(255,255,255,.75);background:rgba(0,0,0,.35);padding:3px 8px;border-radius:6px;pointer-events:none">v27 · portals in the wall</div>
 <div id="hud">
   <b>W A S D</b> hod &nbsp;·&nbsp; <b>Shift</b> + smjer trčanje &nbsp;·&nbsp; <b>Space</b> drop kick<br />
   <b>Klik</b> zaključa miš – <b>miš</b> okreće kameru, <b>Esc</b> oslobađa &nbsp;·&nbsp; <b>Točkić</b> zoom &nbsp;·&nbsp; <b>F</b> promjena karaktera<br />
@@ -2717,12 +2717,13 @@ AFRAME.registerComponent('lobby', {
     // --- wall: vertical, then curving inward into the ceiling (lathe profile)
     const prof = [];
     prof.push(new THREE.Vector2(L.R, 0));
-    for (let i = 0; i <= 12; i++) prof.push(new THREE.Vector2(L.R, L.wallStraight * i / 12));
+    for (let i = 0; i <= 26; i++) prof.push(new THREE.Vector2(L.R, L.wallStraight * i / 26));
     for (let i = 1; i <= 24; i++) { const t = i / 24 * Math.PI / 2;
       prof.push(new THREE.Vector2(L.R - (L.R - L.topR) * (1 - Math.cos(t)), L.wallStraight + (L.H - L.wallStraight) * Math.sin(t))); }
     prof.shift();
     let len = 0; for (let i = 1; i < prof.length; i++) len += prof[i].distanceTo(prof[i - 1]);
-    const wallGeo = new THREE.LatheGeometry(prof, 160);
+    let wallGeo = new THREE.LatheGeometry(prof, 480);
+    wallGeo = this.cutPortalHoles(wallGeo);                    // openings where the portals go through the wall
     const wallMat = new THREE.MeshStandardMaterial({ map: tex.panel, emissiveMap: tex.dots, emissive: new THREE.Color('#d6e6ff'), emissiveIntensity: 1.35,
       metalness: 0.55, roughness: 0.32, side: THREE.BackSide });
     const repU = Math.round(2 * Math.PI * L.R / L.tile), repV = len / L.tile;
@@ -2937,11 +2938,31 @@ AFRAME.registerComponent('lobby', {
     o.position.y = LOBBY.logoY + Math.sin(t / 1400) * 0.03;                       // gentle float
   },
 
+  /** Remove the wall triangles inside each lobby portal's frame, so the tunnels sit behind the wall. */
+  cutPortalHoles(geo) {
+    const spots = PORTALS.filter(p => p.env === 4).map(p => p.at());
+    const pos = geo.attributes.position, idx = geo.index.array, keep = [], c = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (let t = 0; t < idx.length; t += 3) {
+      c.fromBufferAttribute(pos, idx[t]); a.fromBufferAttribute(pos, idx[t + 1]); b.fromBufferAttribute(pos, idx[t + 2]); c.add(a).add(b).divideScalar(3);
+      const hole = spots.some(s => { const dx = c.x - s.x, dz = c.z - s.z, lx = dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw), lz = dx * Math.sin(s.yaw) + dz * Math.cos(s.yaw);
+        return Math.abs(lx) < PORTAL.W / 2 + 0.05 && c.y < 0.04 + PORTAL.H + 0.05 && lz < 0.6; });
+      if (!hole) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+    }
+    geo.setIndex(keep);
+    return geo;
+  },
+
+  /** Lets the characters step into a portal opening (otherwise the round wall stops them). */
+  inPortalOpening(x, z) {
+    return PORTALS.some(p => { if (p.env !== 4) return false; const s = p.at(), dx = x - s.x, dz = z - s.z;
+      const lx = dx * Math.cos(s.yaw) - dz * Math.sin(s.yaw); return Math.abs(lx) < PORTAL.W / 2 - 0.25; });
+  },
+
   /* ---------- API ---------- */
   groundHeight() { return 0; },
 
   resolveMove(from, to, r) {
-    const L = LOBBY, max = L.R - r - 0.08, min = L.tableR + r + 0.03, d = Math.hypot(to.x, to.z);
+    const L = LOBBY, max = (this.inPortalOpening(to.x, to.z) ? L.R + 1.0 : L.R) - r - 0.08, min = L.tableR + r + 0.03, d = Math.hypot(to.x, to.z);
     if (d > max) { to.x *= max / d; to.z *= max / d; }                               // slide along the wall
     else if (d < min) { const k = min / Math.max(d, 1e-4); to.x *= k; to.z *= k; }   // slide around the table
   },
@@ -3068,7 +3089,7 @@ const PORTALS = [
   { env: 3, target: 4, label: 'LOBBY', color: '#4fc3ff', at: () => ({ x: 0, z: -3.7, yaw: 0, y: 0 }) }
 ];
 const FOREST_PORTAL = { x: -4.6, z: 8.6 };   // the glitch forest keeps trees away from it
-function lobbyPortalSpot(a) { const r = 4.55; return { x: Math.sin(a) * r, z: Math.cos(a) * r, yaw: a + Math.PI, y: 0 }; }
+function lobbyPortalSpot(a) { const r = Math.sqrt(LOBBY.R * LOBBY.R - (PORTAL.W / 2 + 0.08) ** 2) - 0.02; return { x: Math.sin(a) * r, z: Math.cos(a) * r, yaw: a + Math.PI, y: 0 }; }
 
 /** Soft glow textures (built once). */
 const PortalTex = {
@@ -3146,12 +3167,6 @@ function makePortal(color, label) {
   sparks.userData.speed = sd;
   // --- light + label
   const light = add(new THREE.PointLight(tint, 3.2, 6.5, 2)); light.position.set(0, H * 0.55, 0.6);
-  const lab = canvasTex(512, (ctx, S) => {
-    ctx.clearRect(0, 0, S, S); ctx.font = '600 64px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.shadowColor = color; ctx.shadowBlur = 24; ctx.fillStyle = '#ffffff'; ctx.fillText(label, S / 2, S / 2);
-  }, false);
-  const tag = add(new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.4), new THREE.MeshBasicMaterial({ map: lab, transparent: true, depthWrite: false, toneMapped: false })));
-  tag.position.set(0, H + 0.55, 0.05);
   g.userData = { halo: haloMat, light, sparks, floor: floor.material, base: 3.2 };
   return g;
 }
